@@ -6,6 +6,10 @@ COVERAGE = "published_naics3_fraction_of_total"
 W1_FIELDS = (
     "ResponseId", *CHOICE_IDENTIFIERS, "employment_year", COVERAGE, "w1_choice_set_cz",
 )
+AVERAGE_CZ_W1 = "w1_choice_set_average_cz"
+DIFFERENCED_W1 = "differenced_w1"
+DIFFERENCED_W1_FIELDS = (*W1_FIELDS, AVERAGE_CZ_W1, DIFFERENCED_W1)
+AVERAGE_CZ_FIELDS = ("naics3", "respondent_average_cz_share", "n_mapped_respondents")
 
 
 def group_distributions(rows, key, identifiers, share_field):
@@ -36,9 +40,7 @@ def categorical_w1(choice_shares, cz_shares):
     return max(0.0, 1.0 - overlap)
 
 
-def build_w1_rows(choice_rows, cz_rows, coverage_rows):
-    choice_sets = group_distributions(choice_rows, "ResponseId", CHOICE_IDENTIFIERS, "choice_set_share")
-    cz_distributions = group_distributions(cz_rows, "cz2020", ("employment_year",), CZ_SHARE)
+def build_home_w1_rows(choice_sets, cz_distributions, coverage_rows):
     coverage_by_cz = {}
     for row in coverage_rows:
         zone = row["cz2020"]
@@ -69,3 +71,42 @@ def build_w1_rows(choice_rows, cz_rows, coverage_rows):
             )
         result.append(row)
     return result
+
+
+def respondent_average_cz(home_distances, cz_distributions):
+    counts = {}
+    for row in home_distances:
+        zone = row["cz2020"]
+        if zone:
+            counts[zone] = counts.get(zone, 0) + 1
+    n_mapped = sum(counts.values())
+    if not n_mapped:
+        raise ValueError("A respondent-average CZ distribution requires mapped respondents")
+
+    weighted_shares = {}
+    for zone, count in sorted(counts.items()):
+        _, shares = cz_distributions[zone]
+        for industry, share in shares.items():
+            weighted_shares[industry] = weighted_shares.get(industry, 0) + count * share
+    return {industry: mass / n_mapped for industry, mass in weighted_shares.items()}, n_mapped
+
+
+def build_w1_outputs(choice_rows, cz_rows, coverage_rows):
+    choice_sets = group_distributions(choice_rows, "ResponseId", CHOICE_IDENTIFIERS, "choice_set_share")
+    cz_distributions = group_distributions(cz_rows, "cz2020", ("employment_year",), CZ_SHARE)
+    home_distances = build_home_w1_rows(choice_sets, cz_distributions, coverage_rows)
+    average_shares, n_mapped = respondent_average_cz(home_distances, cz_distributions)
+    average_rows = [
+        {"naics3": industry, "respondent_average_cz_share": share, "n_mapped_respondents": n_mapped}
+        for industry, share in sorted(average_shares.items())
+    ]
+
+    differenced_distances = []
+    for row in home_distances:
+        _, choice_shares = choice_sets[row["ResponseId"]]
+        benchmark_distance = categorical_w1(choice_shares, average_shares)
+        adjusted = {**row, AVERAGE_CZ_W1: benchmark_distance}
+        if "w1_choice_set_cz" in row:
+            adjusted[DIFFERENCED_W1] = row["w1_choice_set_cz"] - benchmark_distance
+        differenced_distances.append(adjusted)
+    return home_distances, average_rows, differenced_distances

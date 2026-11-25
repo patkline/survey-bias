@@ -88,7 +88,7 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
   - `run_naics3_shares.py` --- builds the choice-set and local employment shares
     - `choice_set_naics3.py` --- counts the NAICS3 codes of the five firms shown
     - `cz_employment_naics3.py` --- aggregates published employment across counties and ownerships
-  - `run_choice_set_cz_w1.py` --- computes the respondent-level distance after the share build
+  - `run_choice_set_cz_w1.py` --- computes raw and differenced respondent distances after the share build
     - `choice_set_cz_w1.py` --- compares the choice-set and CZ distributions
   - `build_eeo1_latest_firm_shares.R` --- builds the latest-filing firm EEO-1 shares used in the EEO-1/Yimfor comparison
 
@@ -137,7 +137,11 @@ python3 code/1_data_build/run_naics3_shares.py \
 
 The distance uses a cost of zero within the same NAICS3 and one between distinct NAICS3 codes. With this cost, W1 is half the sum of the absolute share gaps across the union of the choice-set and CZ industries. The CZ shares are normalized over published, classified 2024 QCEW employment. The output includes the fraction of total covered CZ employment those counts represent. [Optimal transport and total variation](https://jmlr.org/papers/volume15/cuturi14a/cuturi14a.pdf)
 
-The metafile writes `choice_set_cz_w1.csv` with one row per respondent. A respondent without a mapped CZ has a blank distance and retains their mapping status. Rebuild the distance from existing share files with the runner.
+The metafile writes `choice_set_cz_w1.csv` with one row per respondent. A respondent without a mapped CZ has a blank distance and retains their mapping status.
+
+The same step averages the CZ shares across mapped respondents, giving each respondent equal weight. It writes the benchmark to `respondent_average_cz_naics3_shares.csv`. In `choice_set_cz_differenced_w1.csv` the differenced score is the raw home-CZ distance minus the distance from the same choice set to the average CZ mix. A negative score means the choice set is closer to the respondent’s home CZ. The benchmark distance is available for every choice set, and the differenced score requires a home CZ.
+
+Rebuild the distances from existing share files with the runner.
 
 ```sh
 python3 code/1_data_build/run_choice_set_cz_w1.py \
@@ -186,7 +190,7 @@ python3 code/1_data_build/run_choice_set_cz_w1.py \
   - `linkedin_share_analysis.R` --- writes the full-sample Yimfor share, belief/share-regression, and EIV-control sheets
   - `eeo1_yimfor_correlations.R` --- reports the latest-filing EEO-1/Yimfor correlations used in the draft footnote
 
-#### Raw W1 median-split CMD
+#### W1 median-split CMD
 
 `run_raw_w1_cmd.R` splits respondents with a score at the median of the raw W1 distribution. Scores equal to the median go in the lower group. It then tests whether the higher-W1 group’s firm beliefs are a shift and positive rescaling of the lower-W1 group’s, using the same Likert, Borda, covariance, and CMD code as the paper’s cross-sample table. The four specifications pair Likert and Borda with the pooled race and gender outcomes.
 
@@ -199,7 +203,16 @@ W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_raw_w1_cmd.R \
   output/intermediate/industry_representation
 ```
 
-This writes `raw_w1_cmd_split.csv` and `raw_w1_cmd_results.csv`.
+This writes `raw_w1_cmd_split.csv` and `raw_w1_cmd_results.csv`. To use the differenced score, pass its CSV and select the `differenced` mode. The bootstrap holds the observed average CZ and the resulting split fixed.
+
+```sh
+W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_w1_cmd.R \
+  /path/to/long_survey_final.csv \
+  output/intermediate/industry_representation/choice_set_cz_differenced_w1.csv \
+  output/intermediate/industry_representation differenced
+```
+
+This writes `differenced_w1_cmd_split.csv` and `differenced_w1_cmd_results.csv`.
 
 ### 3. Tables and figures --- `code/3_create_tables_figures/`
 
