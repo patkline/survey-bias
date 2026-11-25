@@ -85,6 +85,25 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
     - `helper_functions/sample_eligibility_helpers.R` --- identifies respondents with at least three valid firm ratings for an outcome
   - `build_eeo1_latest_firm_shares.R` --- builds the latest-filing firm EEO-1 shares used in the EEO-1/Yimfor comparison
 
+#### Respondent ZIP to 2020 commuting zone
+
+Run `map_zip_to_cz2020.py` separately with the analysis survey and these crosswalks.
+
+- Use the final USDA ERS county-to-CZ CSV. [USDA 2020 commuting zones](https://www.ers.usda.gov/media/6968/2020-commuting-zones.csv?v=56379)
+- Use the HUD–USPS ZIP-to-county crosswalk with `RES_RATIO`. The first run used the June 2026 data from a public mirror. The script also accepts HUD's survey-period XLSX when `openpyxl` is installed. [HUD download page](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), [June 2026 CSV](https://raw.githubusercontent.com/ClearrowCEO/HUD-Reference-Data/c03118719ae6df58976dc09ade38a1684b08d977/hud-zip-county-crosswalk_2026-06.csv)
+- The optional December 2023 fallback uses the Harvard Dataverse historical one-to-few file. A ZIP with no residential match qualifies only when all reported address weight falls in a single known CZ. [Archive entry](https://doi.org/10.7910/DVN/0U2TCB), [Original CSV](https://dataverse.harvard.edu/api/access/datafile/10409349?format=original)
+
+```sh
+python3 code/1_data_build/map_zip_to_cz2020.py \
+  --survey /path/to/long_survey_final.csv \
+  --county-cz /path/to/2020-commuting-zones.csv \
+  --zip-county /path/to/hud-zip-county-crosswalk_2026-06.csv \
+  --hud-2023-total /path/to/zip2county_master_xwalk_2010_2023_tot_ratio_one2few.csv \
+  --out-dir output/intermediate/industry_representation
+```
+
+The script adds county residential address shares within each ZIP and CZ and selects the largest CZ share. When the top shares tie to numerical precision, the CZ stays blank and the ZIP is flagged. The script restores ZIP leading zeros and writes `zip_to_cz2020.csv` and `respondent_cz2020.csv` locally. Both files record mapping status and assignment basis. The respondent file retains one row per respondent, including respondents with missing ZIPs.
+
 ### 2. Analysis --- `code/2_analysis/`
 
 **Input:** `data/processed/long_survey_final.csv`; the Yimfor analysis also uses the curated `data/external/yimfor_firm_crosswalk.csv` and `data/external/race_shares_fortune1000_kline97.xlsx`
