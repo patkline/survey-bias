@@ -186,6 +186,21 @@ python3 code/1_data_build/run_choice_set_cz_w1.py \
   - `linkedin_share_analysis.R` --- writes the full-sample Yimfor share, belief/share-regression, and EIV-control sheets
   - `eeo1_yimfor_correlations.R` --- reports the latest-filing EEO-1/Yimfor correlations used in the draft footnote
 
+#### Raw W1 median-split CMD
+
+`run_raw_w1_cmd.R` splits respondents with a score at the median of the raw W1 distribution. Scores equal to the median go in the lower group. It then tests whether the higher-W1 group’s firm beliefs are a shift and positive rescaling of the lower-W1 group’s, using the same Likert, Borda, covariance, and CMD code as the paper’s cross-sample table. The four specifications pair Likert and Borda with the pooled race and gender outcomes.
+
+The default is 499 null-centered respondent bootstrap draws per specification, with the observed split held fixed. The output records usable draws, attempts, and eligible respondent counts. The split CSV retains respondents with missing W1 and leaves their group blank.
+
+```sh
+W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_raw_w1_cmd.R \
+  /path/to/long_survey_final.csv \
+  output/intermediate/industry_representation/choice_set_cz_w1.csv \
+  output/intermediate/industry_representation
+```
+
+This writes `raw_w1_cmd_split.csv` and `raw_w1_cmd_results.csv`.
+
 ### 3. Tables and figures --- `code/3_create_tables_figures/`
 
 **Input:** `output/intermediate/*/*.parquet`, plus the processed survey and external LinkedIn workforce-composition data used by the tables
