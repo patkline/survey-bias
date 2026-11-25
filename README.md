@@ -88,6 +88,8 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
   - `run_naics3_shares.py` --- builds the choice-set and local employment shares
     - `choice_set_naics3.py` --- counts the NAICS3 codes of the five firms shown
     - `cz_employment_naics3.py` --- aggregates published employment across counties and ownerships
+  - `run_choice_set_cz_w1.py` --- computes the respondent-level distance after the share build
+    - `choice_set_cz_w1.py` --- compares the choice-set and CZ distributions
   - `build_eeo1_latest_firm_shares.R` --- builds the latest-filing firm EEO-1 shares used in the EEO-1/Yimfor comparison
 
 #### Respondent ZIP to 2020 commuting zone
@@ -129,6 +131,17 @@ python3 code/1_data_build/run_naics3_shares.py \
   --county-cz output/intermediate/industry_representation/inputs/2020-commuting-zones.csv \
   --qcew output/intermediate/industry_representation/inputs/2024_annual_singlefile.zip \
   --out-dir output/intermediate/industry_representation
+```
+
+#### Choice-set distance from the home CZ
+
+The distance uses a cost of zero within the same NAICS3 and one between distinct NAICS3 codes. With this cost, W1 is half the sum of the absolute share gaps across the union of the choice-set and CZ industries. The CZ shares are normalized over published, classified 2024 QCEW employment. The output includes the fraction of total covered CZ employment those counts represent. [Optimal transport and total variation](https://jmlr.org/papers/volume15/cuturi14a/cuturi14a.pdf)
+
+The metafile writes `choice_set_cz_w1.csv` with one row per respondent. A respondent without a mapped CZ has a blank distance and retains their mapping status. Rebuild the distance from existing share files with the runner.
+
+```sh
+python3 code/1_data_build/run_choice_set_cz_w1.py \
+  --shares-dir output/intermediate/industry_representation
 ```
 
 ### 2. Analysis --- `code/2_analysis/`

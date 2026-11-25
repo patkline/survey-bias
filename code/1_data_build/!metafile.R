@@ -80,6 +80,9 @@ local({
         "--out-dir", shQuote(cz_output)
       )
       run_python_fail_fast(file.path(build, "run_naics3_shares.py"), shares_args)
+      run_python_fail_fast(
+        file.path(build, "run_choice_set_cz_w1.py"), c("--shares-dir", shQuote(cz_output))
+      )
     }
   }
 })
