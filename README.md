@@ -85,6 +85,9 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
     - `helper_functions/sample_eligibility_helpers.R` --- identifies respondents with at least three valid firm ratings for an outcome
   - `run_zip_to_cz2020.py` --- reads the survey and crosswalks when local CZ inputs are present
     - `map_zip_to_cz2020.py` --- assigns ZIPs to CZs from validated address shares
+  - `run_naics3_shares.py` --- builds the choice-set and local employment shares
+    - `choice_set_naics3.py` --- counts the NAICS3 codes of the five firms shown
+    - `cz_employment_naics3.py` --- aggregates published employment across counties and ownerships
   - `build_eeo1_latest_firm_shares.R` --- builds the latest-filing firm EEO-1 shares used in the EEO-1/Yimfor comparison
 
 #### Respondent ZIP to 2020 commuting zone
@@ -107,6 +110,26 @@ python3 code/1_data_build/run_zip_to_cz2020.py \
 ```
 
 The script adds county residential address shares within each ZIP and CZ and selects the largest CZ share. When the top shares tie to numerical precision, the CZ stays blank and the ZIP is flagged. The script restores ZIP leading zeros and writes `zip_to_cz2020.csv` and `respondent_cz2020.csv` locally. Both files record mapping status and assignment basis. The respondent file retains one row per respondent, including respondents with missing ZIPs.
+
+#### Choice-set and CZ employment shares by NAICS3
+
+Place the BLS `2024_annual_singlefile.zip` archive beside the crosswalk inputs and use the existing `firm_naics3.csv` in the configured processed data directory. The data-build metafile runs the share build after the ZIP mapping when both inputs are present. The 2024 QCEW annual file uses 2022 NAICS and the same Connecticut planning-region geography as the USDA CZ file. BLS reports Maui and Kalawao together, and both belong to the same CZ. [Annual QCEW file](https://data.bls.gov/cew/data/files/2024/csv/2024_annual_singlefile.zip), [BLS county definitions](https://www.bls.gov/cew/classifications/areas/qcew-area-titles.htm)
+
+- `choice_set_naics3_shares.csv` gives each firm shown one-fifth of the weight, independent of ratings. It includes all survey respondents and records their CZ code and mapping status. An absent respondent–industry combination has zero choice-set share.
+- `cz_naics3_employment_shares.csv` sums published annual average employment across member counties and private, federal, state, and local ownership. It reports each published NAICS3 count as a fraction of all QCEW-covered employment and as a fraction of published NAICS3 employment. Only codes with positive published employment appear.
+- `cz_naics3_employment_coverage.csv` reports each CZ’s denominator and the employment left unallocated to a published NAICS3 code. The remainder includes withheld and unclassified employment. QCEW counts covered jobs at workplaces and excludes most railroad employment. [QCEW methods and coverage](https://www.bls.gov/cew/publications/employment-and-wages-annual-averages/2024/home.htm)
+
+The two share files join on `cz2020`. To rebuild them from an existing ZIP mapping, run the Python runner with explicit inputs.
+
+```sh
+python3 code/1_data_build/run_naics3_shares.py \
+  --survey /path/to/long_survey_final.csv \
+  --firm-naics3 /path/to/firm_naics3.csv \
+  --respondent-cz output/intermediate/industry_representation/respondent_cz2020.csv \
+  --county-cz output/intermediate/industry_representation/inputs/2020-commuting-zones.csv \
+  --qcew output/intermediate/industry_representation/inputs/2024_annual_singlefile.zip \
+  --out-dir output/intermediate/industry_representation
+```
 
 ### 2. Analysis --- `code/2_analysis/`
 

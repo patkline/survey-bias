@@ -66,6 +66,21 @@ local({
       cz_args <- c(cz_args, "--hud-2023-total", shQuote(hud_2023_total))
     }
     run_python_fail_fast(file.path(build, "run_zip_to_cz2020.py"), cz_args)
+
+    # Build choice-set and CZ employment shares when the remaining inputs are present
+    firm_naics3 <- file.path(processed, "firm_naics3.csv")
+    qcew_annual <- file.path(cz_inputs, "2024_annual_singlefile.zip")
+    if (all(file.exists(c(firm_naics3, qcew_annual)))) {
+      shares_args <- c(
+        "--survey", shQuote(file.path(processed, "long_survey_final.csv")),
+        "--firm-naics3", shQuote(firm_naics3),
+        "--respondent-cz", shQuote(file.path(cz_output, "respondent_cz2020.csv")),
+        "--county-cz", shQuote(county_cz),
+        "--qcew", shQuote(qcew_annual),
+        "--out-dir", shQuote(cz_output)
+      )
+      run_python_fail_fast(file.path(build, "run_naics3_shares.py"), shares_args)
+    }
   }
 })
 
