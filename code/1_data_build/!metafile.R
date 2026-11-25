@@ -15,7 +15,7 @@ source("code/globals.R")
 run_python_fail_fast <- function(script_path, script_args = character(0)) {
 
   # Run the script using the project's Python virtual environment
-  status <- system2(python_venv_installation, args = c(script_path, script_args))
+  status <- system2(python_venv_installation, args = c(shQuote(script_path), script_args))
 
   # Check if the script failed
   if (status != 0L) {
@@ -45,6 +45,29 @@ run_python_fail_fast(file.path(build, "create_firm_industry_crosswalk_industry_m
 
 # Create final working datasets
 source(file.path(build, "sample_prep.R"))
+
+# Map survey ZIPs to CZs when the local crosswalk inputs are available
+local({
+  cz_output <- file.path(git_survey_bias_root, "output", "intermediate", "industry_representation")
+  cz_inputs <- file.path(cz_output, "inputs")
+  county_cz <- file.path(cz_inputs, "2020-commuting-zones.csv")
+  hud_files <- file.path(cz_inputs, c("ZIP_COUNTY_122023.xlsx", "hud-zip-county-crosswalk_2026-06.csv"))
+  zip_county <- hud_files[file.exists(hud_files)][1]
+
+  if (file.exists(county_cz) && !is.na(zip_county)) {
+    cz_args <- c(
+      "--survey", shQuote(file.path(processed, "long_survey_final.csv")),
+      "--county-cz", shQuote(county_cz),
+      "--zip-county", shQuote(zip_county),
+      "--out-dir", shQuote(cz_output)
+    )
+    hud_2023_total <- file.path(cz_inputs, "zip2county_master_xwalk_2010_2023_tot_ratio_one2few.csv")
+    if (file.exists(hud_2023_total)) {
+      cz_args <- c(cz_args, "--hud-2023-total", shQuote(hud_2023_total))
+    }
+    run_python_fail_fast(file.path(build, "run_zip_to_cz2020.py"), cz_args)
+  }
+})
 
 # Build latest-filing EEO-1 Black and female shares for the matched firms
 source(file.path(build, "build_eeo1_latest_firm_shares.R"))

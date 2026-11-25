@@ -83,18 +83,22 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
   - `create_firm_industry_crosswalk_industry_map.py` --- harmonizes across sources, writes final crosswalk
   - `sample_prep.R` --- applies sample restrictions; writes `long_survey_final.csv`
     - `helper_functions/sample_eligibility_helpers.R` --- identifies respondents with at least three valid firm ratings for an outcome
+  - `run_zip_to_cz2020.py` --- reads the survey and crosswalks when local CZ inputs are present
+    - `map_zip_to_cz2020.py` --- assigns ZIPs to CZs from validated address shares
   - `build_eeo1_latest_firm_shares.R` --- builds the latest-filing firm EEO-1 shares used in the EEO-1/Yimfor comparison
 
 #### Respondent ZIP to 2020 commuting zone
 
-Run `map_zip_to_cz2020.py` separately with the analysis survey and these crosswalks.
+Place the crosswalks in `output/intermediate/industry_representation/inputs/` in the checkout. The data-build metafile runs the mapping after sample prep when the USDA and HUD files are present. It prefers `ZIP_COUNTY_122023.xlsx` when both HUD files are present.
 
-- Use the final USDA ERS county-to-CZ CSV. [USDA 2020 commuting zones](https://www.ers.usda.gov/media/6968/2020-commuting-zones.csv?v=56379)
-- Use the HUD–USPS ZIP-to-county crosswalk with `RES_RATIO`. The first run used the June 2026 data from a public mirror. The script also accepts HUD's survey-period XLSX when `openpyxl` is installed. [HUD download page](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), [June 2026 CSV](https://raw.githubusercontent.com/ClearrowCEO/HUD-Reference-Data/c03118719ae6df58976dc09ade38a1684b08d977/hud-zip-county-crosswalk_2026-06.csv)
-- The optional December 2023 fallback uses the Harvard Dataverse historical one-to-few file. A ZIP with no residential match qualifies only when all reported address weight falls in a single known CZ. [Archive entry](https://doi.org/10.7910/DVN/0U2TCB), [Original CSV](https://dataverse.harvard.edu/api/access/datafile/10409349?format=original)
+- Use the final USDA ERS county-to-CZ CSV as `2020-commuting-zones.csv`. [USDA 2020 commuting zones](https://www.ers.usda.gov/media/6968/2020-commuting-zones.csv?v=56379)
+- Use the HUD–USPS ZIP-to-county crosswalk with `RES_RATIO` as `ZIP_COUNTY_122023.xlsx` or `hud-zip-county-crosswalk_2026-06.csv`. The first run used the June 2026 CSV. [HUD download page](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), [June 2026 CSV](https://raw.githubusercontent.com/ClearrowCEO/HUD-Reference-Data/c03118719ae6df58976dc09ade38a1684b08d977/hud-zip-county-crosswalk_2026-06.csv)
+- Save the optional December 2023 fallback as `zip2county_master_xwalk_2010_2023_tot_ratio_one2few.csv`. A ZIP with no residential match qualifies only when all reported address weight falls in a single known CZ. [Archive entry](https://doi.org/10.7910/DVN/0U2TCB), [Original CSV](https://dataverse.harvard.edu/api/access/datafile/10409349?format=original)
+
+To rerun only the mapping, invoke the Python runner with explicit paths.
 
 ```sh
-python3 code/1_data_build/map_zip_to_cz2020.py \
+python3 code/1_data_build/run_zip_to_cz2020.py \
   --survey /path/to/long_survey_final.csv \
   --county-cz /path/to/2020-commuting-zones.csv \
   --zip-county /path/to/hud-zip-county-crosswalk_2026-06.csv \
