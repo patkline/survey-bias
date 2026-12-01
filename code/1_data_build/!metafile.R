@@ -46,9 +46,9 @@ run_python_fail_fast(file.path(build, "create_firm_industry_crosswalk_industry_m
 # Create final working datasets
 source(file.path(build, "sample_prep.R"))
 
-# Map survey ZIPs to CZs when the local crosswalk inputs are available
+# Map survey ZIPs to CZs when the crosswalk inputs are available
 local({
-  cz_output <- file.path(git_survey_bias_root, "output", "intermediate", "industry_representation")
+  cz_output <- file.path(intermediate, "industry_representation")
   cz_inputs <- file.path(cz_output, "inputs")
   county_cz <- file.path(cz_inputs, "2020-commuting-zones.csv")
   hud_files <- file.path(cz_inputs, c("ZIP_COUNTY_122023.xlsx", "hud-zip-county-crosswalk_2026-06.csv"))

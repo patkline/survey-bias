@@ -83,7 +83,7 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
   - `create_firm_industry_crosswalk_industry_map.py` --- harmonizes across sources, writes final crosswalk
   - `sample_prep.R` --- applies sample restrictions; writes `long_survey_final.csv`
     - `helper_functions/sample_eligibility_helpers.R` --- identifies respondents with at least three valid firm ratings for an outcome
-  - `run_zip_to_cz2020.py` --- reads the survey and crosswalks when local CZ inputs are present
+  - `run_zip_to_cz2020.py` --- reads the survey and crosswalks when CZ inputs are present
     - `map_zip_to_cz2020.py` --- assigns ZIPs to CZs from validated address shares
   - `run_naics3_shares.py` --- builds the choice-set and local employment shares
     - `choice_set_naics3.py` --- counts the NAICS3 codes of the five firms shown
@@ -94,7 +94,13 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
 
 #### Respondent ZIP to 2020 commuting zone
 
-Place the crosswalks in `output/intermediate/industry_representation/inputs/` in the checkout. The data-build metafile runs the mapping after sample prep when the USDA and HUD files are present. It prefers `ZIP_COUNTY_122023.xlsx` when both HUD files are present.
+The Issue 99 analyses use `industry_representation/` under the configured intermediate output directory. In Dropbox mode this is in the project’s Dropbox mirror. Set the path from the repository root before running the commands below.
+
+```sh
+cz_output=$(PYTHONPATH=code python3 -B -c 'from globals import intermediate; print(intermediate / "industry_representation")')
+```
+
+Place the crosswalks in `$cz_output/inputs/`. The data-build metafile runs the mapping after sample prep when the USDA and HUD files are present. It prefers `ZIP_COUNTY_122023.xlsx` when both HUD files are present.
 
 - Use the final USDA ERS county-to-CZ CSV as `2020-commuting-zones.csv`. [USDA 2020 commuting zones](https://www.ers.usda.gov/media/6968/2020-commuting-zones.csv?v=56379)
 - Use the HUD–USPS ZIP-to-county crosswalk with `RES_RATIO` as `ZIP_COUNTY_122023.xlsx` or `hud-zip-county-crosswalk_2026-06.csv`. The first run used the June 2026 CSV. [HUD download page](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), [June 2026 CSV](https://raw.githubusercontent.com/ClearrowCEO/HUD-Reference-Data/c03118719ae6df58976dc09ade38a1684b08d977/hud-zip-county-crosswalk_2026-06.csv)
@@ -108,10 +114,10 @@ python3 code/1_data_build/run_zip_to_cz2020.py \
   --county-cz /path/to/2020-commuting-zones.csv \
   --zip-county /path/to/hud-zip-county-crosswalk_2026-06.csv \
   --hud-2023-total /path/to/zip2county_master_xwalk_2010_2023_tot_ratio_one2few.csv \
-  --out-dir output/intermediate/industry_representation
+  --out-dir "$cz_output"
 ```
 
-The script adds county residential address shares within each ZIP and CZ and selects the largest CZ share. When the top shares tie to numerical precision, the CZ stays blank and the ZIP is flagged. The script restores ZIP leading zeros and writes `zip_to_cz2020.csv` and `respondent_cz2020.csv` locally. Both files record mapping status and assignment basis. The respondent file retains one row per respondent, including respondents with missing ZIPs.
+The script adds county residential address shares within each ZIP and CZ and selects the largest CZ share. When the top shares tie to numerical precision, the CZ stays blank and the ZIP is flagged. The script restores ZIP leading zeros and writes `zip_to_cz2020.csv` and `respondent_cz2020.csv` under `$cz_output`. Both files record mapping status and assignment basis. The respondent file retains one row per respondent, including respondents with missing ZIPs.
 
 #### Choice-set and CZ employment shares by NAICS3
 
@@ -127,10 +133,10 @@ The two share files join on `cz2020`. To rebuild them from an existing ZIP mappi
 python3 code/1_data_build/run_naics3_shares.py \
   --survey /path/to/long_survey_final.csv \
   --firm-naics3 /path/to/firm_naics3.csv \
-  --respondent-cz output/intermediate/industry_representation/respondent_cz2020.csv \
-  --county-cz output/intermediate/industry_representation/inputs/2020-commuting-zones.csv \
-  --qcew output/intermediate/industry_representation/inputs/2024_annual_singlefile.zip \
-  --out-dir output/intermediate/industry_representation
+  --respondent-cz "$cz_output/respondent_cz2020.csv" \
+  --county-cz "$cz_output/inputs/2020-commuting-zones.csv" \
+  --qcew "$cz_output/inputs/2024_annual_singlefile.zip" \
+  --out-dir "$cz_output"
 ```
 
 #### Choice-set distance from the home CZ
@@ -145,7 +151,7 @@ Rebuild the distances from existing share files with the runner.
 
 ```sh
 python3 code/1_data_build/run_choice_set_cz_w1.py \
-  --shares-dir output/intermediate/industry_representation
+  --shares-dir "$cz_output"
 ```
 
 ### 2. Analysis --- `code/2_analysis/`
@@ -194,13 +200,13 @@ python3 code/1_data_build/run_choice_set_cz_w1.py \
 
 `run_raw_w1_cmd.R` splits respondents with a score at the median of the raw W1 distribution. Scores equal to the median go in the lower group. It then tests whether the higher-W1 group’s firm beliefs are a shift and positive rescaling of the lower-W1 group’s, using the same Likert, Borda, covariance, and CMD code as the paper’s cross-sample table. The four specifications pair Likert and Borda with the pooled race and gender outcomes.
 
-The default is 499 null-centered respondent bootstrap draws per specification, with the observed split held fixed. The output records usable draws, attempts, and eligible respondent counts. The split CSV retains respondents with missing W1 and leaves their group blank.
+The default is 499 null-centered respondent bootstrap draws per specification, with the observed split held fixed. The output records usable draws, attempts, and eligible respondent counts. The split CSV retains respondents with missing W1 and leaves their group blank. Use the same configured `$cz_output` for the input scores and the CMD outputs.
 
 ```sh
 W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_raw_w1_cmd.R \
   /path/to/long_survey_final.csv \
-  output/intermediate/industry_representation/choice_set_cz_w1.csv \
-  output/intermediate/industry_representation
+  "$cz_output/choice_set_cz_w1.csv" \
+  "$cz_output"
 ```
 
 This writes `raw_w1_cmd_split.csv` and `raw_w1_cmd_results.csv`. To use the differenced score, pass its CSV and select the `differenced` mode. The bootstrap holds the observed average CZ and the resulting split fixed.
@@ -208,8 +214,8 @@ This writes `raw_w1_cmd_split.csv` and `raw_w1_cmd_results.csv`. To use the diff
 ```sh
 W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_w1_cmd.R \
   /path/to/long_survey_final.csv \
-  output/intermediate/industry_representation/choice_set_cz_differenced_w1.csv \
-  output/intermediate/industry_representation differenced
+  "$cz_output/choice_set_cz_differenced_w1.csv" \
+  "$cz_output" differenced
 ```
 
 This writes `differenced_w1_cmd_split.csv` and `differenced_w1_cmd_results.csv`.
