@@ -3,13 +3,13 @@
 CHOICE_IDENTIFIERS = ("resp_id", "sample", "cz2020", "cz_mapping_status")
 CZ_SHARE = "cz_share_of_published_naics3_employment"
 COVERAGE = "published_naics3_fraction_of_total"
-W1_FIELDS = (
-    "ResponseId", *CHOICE_IDENTIFIERS, "employment_year", COVERAGE, "w1_choice_set_cz",
-)
+SCORE_IDENTIFIERS = ("ResponseId", *CHOICE_IDENTIFIERS, "employment_year", COVERAGE)
+W1_FIELDS = (*SCORE_IDENTIFIERS, "w1_choice_set_cz")
 AVERAGE_CZ_W1 = "w1_choice_set_average_cz"
 DIFFERENCED_W1 = "differenced_w1"
 DIFFERENCED_W1_FIELDS = (*W1_FIELDS, AVERAGE_CZ_W1, DIFFERENCED_W1)
 AVERAGE_CZ_FIELDS = ("naics3", "respondent_average_cz_share", "n_mapped_respondents")
+EXPOSURE_FIELDS = (*SCORE_IDENTIFIERS, "differenced_exposure", "double_differenced_exposure")
 
 
 def group_distributions(rows, key, identifiers, share_field):
@@ -91,7 +91,44 @@ def respondent_average_cz(home_distances, cz_distributions):
     return {industry: mass / n_mapped for industry, mass in weighted_shares.items()}, n_mapped
 
 
-def build_w1_outputs(choice_rows, cz_rows, coverage_rows):
+def build_exposure_rows(home_distances, choice_sets, cz_distributions, average_cz_shares, n_mapped):
+    choice_totals = {}
+    for row in home_distances:
+        if row["cz2020"]:
+            _, shares = choice_sets[row["ResponseId"]]
+            for industry, share in shares.items():
+                choice_totals[industry] = choice_totals.get(industry, 0) + share
+    average_choice_shares = {industry: total / n_mapped for industry, total in choice_totals.items()}
+
+    # The average choice set's differential exposure is common to everyone in a CZ.
+    local_gaps = {}
+    average_choice_exposure = {}
+    for zone, (_, shares) in cz_distributions.items():
+        gaps = {
+            industry: shares.get(industry, 0) - average_cz_shares.get(industry, 0)
+            for industry in average_choice_shares
+        }
+        local_gaps[zone] = gaps
+        average_choice_exposure[zone] = sum(
+            share * gaps[industry] for industry, share in average_choice_shares.items()
+        )
+
+    result = []
+    for home_row in home_distances:
+        row = {field: home_row[field] for field in SCORE_IDENTIFIERS if field in home_row}
+        zone = row["cz2020"]
+        if zone:
+            _, choice_shares = choice_sets[row["ResponseId"]]
+            exposure = sum(share * local_gaps[zone][industry] for industry, share in choice_shares.items())
+            row.update(
+                differenced_exposure=exposure,
+                double_differenced_exposure=exposure - average_choice_exposure[zone],
+            )
+        result.append(row)
+    return result
+
+
+def build_industry_representation_outputs(choice_rows, cz_rows, coverage_rows):
     choice_sets = group_distributions(choice_rows, "ResponseId", CHOICE_IDENTIFIERS, "choice_set_share")
     cz_distributions = group_distributions(cz_rows, "cz2020", ("employment_year",), CZ_SHARE)
     home_distances = build_home_w1_rows(choice_sets, cz_distributions, coverage_rows)
@@ -109,4 +146,5 @@ def build_w1_outputs(choice_rows, cz_rows, coverage_rows):
         if "w1_choice_set_cz" in row:
             adjusted[DIFFERENCED_W1] = row["w1_choice_set_cz"] - benchmark_distance
         differenced_distances.append(adjusted)
-    return home_distances, average_rows, differenced_distances
+    exposure_rows = build_exposure_rows(home_distances, choice_sets, cz_distributions, average_shares, n_mapped)
+    return home_distances, average_rows, differenced_distances, exposure_rows

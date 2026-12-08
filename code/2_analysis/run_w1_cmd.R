@@ -1,19 +1,29 @@
-# Compare firm belief profiles above and below a W1 metric's median.
+# Compare firm belief profiles above and below a W1 or exposure score's median.
 
 suppressPackageStartupMessages(library(dplyr))
 
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args) %in% 3:4) {
-  stop("Usage: Rscript --vanilla code/2_analysis/run_w1_cmd.R SURVEY_CSV W1_CSV OUTPUT_DIR [raw|differenced]",
-       call. = FALSE)
+  stop(
+    "Usage: Rscript --vanilla code/2_analysis/run_w1_cmd.R SURVEY_CSV SCORE_CSV OUTPUT_DIR [raw|differenced|differenced_exposure|double_differenced_exposure]",
+    call. = FALSE
+  )
 }
-metric <- if (length(args) == 4L) match.arg(args[4L], c("raw", "differenced")) else "raw"
-is_raw <- identical(metric, "raw")
-metric_prefix <- paste0(metric, "_w1")
-metric_label <- if (is_raw) "Raw W1" else "Differenced W1"
-score_column <- if (is_raw) "w1_choice_set_cz" else "differenced_w1"
-score_fields <- "w1_choice_set_cz"
-if (!is_raw) score_fields <- c(score_fields, "w1_choice_set_average_cz", score_column)
+metric_labels <- c(
+  raw = "Raw W1", differenced = "Differenced W1",
+  differenced_exposure = "Differenced exposure", double_differenced_exposure = "Double-differenced exposure"
+)
+metric <- if (length(args) == 4L) match.arg(args[4L], names(metric_labels)) else "raw"
+is_w1 <- metric %in% c("raw", "differenced")
+metric_prefix <- if (is_w1) paste0(metric, "_w1") else metric
+metric_label <- metric_labels[[metric]]
+score_fields <- switch(
+  metric,
+  raw = "w1_choice_set_cz",
+  differenced = c("w1_choice_set_cz", "w1_choice_set_average_cz", "differenced_w1"),
+  metric
+)
+score_column <- tail(score_fields, 1L)
 group_column <- paste0(metric_prefix, "_group")
 
 analysis_dir <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)[1L])))
@@ -32,13 +42,13 @@ stopifnot(
 )
 
 survey_path <- normalizePath(args[1L], mustWork = TRUE)
-w1_path <- normalizePath(args[2L], mustWork = TRUE)
+score_path <- normalizePath(args[2L], mustWork = TRUE)
 output_dir <- args[3L]
 outcomes <- c("pooled_favor_white", "pooled_favor_male")
 survey <- read.csv(survey_path, stringsAsFactors = FALSE)[
   c("ResponseId", "resp_id", "sample", "firm_id", "firm", outcomes)
 ]
-split <- read.csv(w1_path, stringsAsFactors = FALSE)[
+split <- read.csv(score_path, stringsAsFactors = FALSE)[
   c("ResponseId", "resp_id", "sample", "cz2020", "cz_mapping_status", score_fields)
 ]
 survey_respondents <- unique(survey[c("ResponseId", "resp_id", "sample")])
@@ -51,17 +61,17 @@ stopifnot(
   all(split$sample == survey_respondents$sample[matched])
 )
 
-w1 <- split[[score_column]]
-has_w1 <- !is.na(w1)
-lower_bound <- if (is_raw) 0 else -1
-stopifnot(any(has_w1), all(is.finite(w1[has_w1]) & w1[has_w1] >= lower_bound & w1[has_w1] <= 1))
-stopifnot(all(has_w1 == (split$cz_mapping_status == "mapped")))
-median_w1 <- median(w1[has_w1])
-split[[group_column]] <- ifelse(w1 > median_w1, "above_median", "below_or_at_median")
+score <- split[[score_column]]
+has_score <- !is.na(score)
+bounds <- switch(metric, raw = c(0, 1), double_differenced_exposure = c(-2, 2), c(-1, 1))
+stopifnot(any(has_score), all(is.finite(score[has_score]) & between(score[has_score], bounds[1L], bounds[2L])))
+stopifnot(all(has_score == (split$cz_mapping_status == "mapped")))
+median_score <- median(score[has_score])
+split[[group_column]] <- ifelse(score > median_score, "above_median", "below_or_at_median")
 group_names <- c("above_median", "below_or_at_median")
 group_sizes <- table(factor(split[[group_column]], levels = group_names))
 stopifnot(all(group_sizes > 0L))
-n_at_median <- sum(w1[has_w1] == median_w1)
+n_at_median <- sum(score[has_score] == median_score)
 
 survey_groups <- split[[group_column]][match(survey$ResponseId, split$ResponseId)]
 group_surveys <- lapply(group_names, function(group) survey[which(survey_groups == group), ])
@@ -71,7 +81,7 @@ specifications <- expand.grid(
   stringsAsFactors = FALSE
 )
 survey_md5 <- unname(tools::md5sum(survey_path))
-w1_md5 <- unname(tools::md5sum(w1_path))
+score_md5 <- unname(tools::md5sum(score_path))
 
 run_specification <- function(index) {
   outcome <- specifications$outcome[index]
@@ -115,8 +125,8 @@ run_specification <- function(index) {
   min_scores <- vapply(score_inputs, function(input) min(colSums(is.finite(input$score_matrix))), numeric(1L))
   degrees_of_freedom <- length(firms) - 2L
   result <- data.frame(
-    model = model, outcome = outcome, w1_median = median_w1, n_at_median = n_at_median,
-    n_without_w1 = sum(!has_w1),
+    model = model, outcome = outcome, score_median = median_score, n_at_median = n_at_median,
+    n_without_score = sum(!has_score),
     n_above_median = as.integer(group_sizes[1L]), n_below_or_at_median = as.integer(group_sizes[2L]),
     n_above_scored = usable_respondents[1L], n_below_scored = usable_respondents[2L],
     min_firm_scores_above = min_scores[1L], min_firm_scores_below = min_scores[2L],
@@ -126,9 +136,12 @@ run_specification <- function(index) {
     cmd_chisq_p_value = pchisq(fit$statistic, degrees_of_freedom, lower.tail = FALSE),
     bootstrap_draws = bootstrap$cmd_reps_used, bootstrap_attempts = bootstrap$attempts,
     bootstrap_seed = bootstrap_seed + index - 1L,
-    survey_input = survey_path, survey_md5 = survey_md5, w1_md5 = w1_md5
+    survey_input = survey_path, survey_md5 = survey_md5, score_md5 = score_md5
   )
-  names(result)[names(result) == "w1_median"] <- paste0(metric_prefix, "_median")
+  names(result)[names(result) == "score_median"] <- paste0(metric_prefix, "_median")
+  if (is_w1) {
+    names(result)[match(c("n_without_score", "score_md5"), names(result))] <- c("n_without_w1", "w1_md5")
+  }
   message(label, ": CMD = ", round(fit$statistic, 4L), ", bootstrap p = ", bootstrap$cmd_p_value)
   result
 }

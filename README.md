@@ -88,7 +88,7 @@ The pipeline runs in three stages, each with its own metafile. The trees below s
   - `run_naics3_shares.py` --- builds the choice-set and local employment shares
     - `choice_set_naics3.py` --- counts the NAICS3 codes of the five firms shown
     - `cz_employment_naics3.py` --- aggregates published employment across counties and ownerships
-  - `run_choice_set_cz_w1.py` --- computes raw and differenced respondent distances after the share build
+  - `run_choice_set_cz_w1.py` --- computes respondent distances and exposure scores after the share build
     - `choice_set_cz_w1.py` --- compares the choice-set and CZ distributions
   - `build_eeo1_latest_firm_shares.R` --- builds the latest-filing firm EEO-1 shares used in the EEO-1/Yimfor comparison
 
@@ -147,7 +147,9 @@ The metafile writes `choice_set_cz_w1.csv` with one row per respondent. A respon
 
 The same step averages the CZ shares across mapped respondents, giving each respondent equal weight. It writes the benchmark to `respondent_average_cz_naics3_shares.csv`. In `choice_set_cz_differenced_w1.csv` the differenced score is the raw home-CZ distance minus the distance from the same choice set to the average CZ mix. A negative score means the choice set is closer to the respondent’s home CZ. The benchmark distance is available for every choice set, and the differenced score requires a home CZ.
 
-Rebuild the distances from existing share files with the runner.
+The runner also writes `choice_set_cz_exposure.csv`. Differenced exposure averages each shown firm's home-CZ employment share minus its respondent-average CZ share. Double-differenced exposure subtracts the same excess exposure evaluated at the pooled average choice-set mix. Both averages use all mapped respondents, and each shown firm contributes one-fifth of its choice set, including firms from repeat industries. Higher scores indicate greater excess exposure relative to the corresponding benchmark.
+
+Rebuild the scores from existing share files with the runner.
 
 ```sh
 python3 code/1_data_build/run_choice_set_cz_w1.py \
@@ -219,6 +221,30 @@ W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_w1_cmd.R \
 ```
 
 This writes `differenced_w1_cmd_split.csv` and `differenced_w1_cmd_results.csv`.
+
+Run the same median split and CMD specifications for the two exposure scores by selecting their modes.
+
+```sh
+for metric in differenced_exposure double_differenced_exposure; do
+  W1_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_w1_cmd.R \
+    /path/to/long_survey_final.csv \
+    "$cz_output/choice_set_cz_exposure.csv" \
+    "$cz_output" "$metric"
+done
+```
+
+Each mode writes its own `*_cmd_split.csv` and `*_cmd_results.csv`.
+
+#### Anchor-arm CMD
+
+`run_anchor_cmd.R` compares each of the Coca-Cola, Home Depot, and KFC arms with the other two pooled. It uses the full survey sample and the usual outcome-level rating eligibility rule. The firm vectors entering CMD contain the 161 non-anchor firms. Each of the three comparisons runs the same four outcome and rating specifications with 499 null-centered respondent bootstrap draws by default.
+
+```sh
+ANCHOR_CMD_WORKERS=4 Rscript --vanilla code/2_analysis/run_anchor_cmd.R \
+  /path/to/long_survey_final.csv "$cz_output"
+```
+
+This writes `anchor_cmd_results.csv`.
 
 ### 3. Tables and figures --- `code/3_create_tables_figures/`
 
